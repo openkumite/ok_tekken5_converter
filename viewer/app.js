@@ -8,7 +8,7 @@ const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const note = (t = '') => { $('note').textContent = t; };
 
 const M = await fetch('manifest.json').then((r) => r.json());
-const KINDS = { characters: 'Fighters', arenas: 'Arenas', music: 'Music', sounds: 'Voices and sounds', movies: 'Movies', textures: 'Textures', arcade: 'Arcade games' };
+const KINDS = { characters: 'Fighters', arenas: 'Arenas', music: 'Music', sounds: 'Voices and sounds', movies: 'Movies', textures: 'Textures', arcade: 'Arcade games', devil: 'Devil Within' };
 
 // ---------------------------------------------------------------- 3D
 const renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: true });
@@ -113,6 +113,8 @@ function clear() {
   worn.forEach((w) => w.meshes.forEach(free));
   worn.clear();
   model = mixer = action = follow = drive = null;
+  scene.fog = null;
+  scene.background.set('#74828f');
 }
 
 /** Loads a file unless another was chosen meanwhile. */
@@ -174,9 +176,10 @@ async function fighter(c) {
   follow?.getWorldPosition(last);
   mixer = new THREE.AnimationMixer(model);
   drive = scroller(model);
-  look([last.x + 1.9, 1.5, last.z + 3.8], [last.x, 1, last.z]); // fighters face +z
+  const big = Math.max(1, new THREE.Box3().setFromObject(model).max.y / 2.2); // Devil Within's bosses are up to 10 m tall
+  look([last.x + 1.9 * big, 1.5 * big, last.z + 3.8 * big], [last.x, big, last.z]); // fighters face +z
 
-  const items = M.items.filter((i) => i.costume === c.costume);
+  const items = (M.items ?? []).filter((i) => i.costume === c.costume);
   if (items.length) {
     const chips = el('div', { className: 'chips' });
     for (const i of items) {
@@ -322,6 +325,39 @@ async function arena(a) {
     c.onchange = () => nodes.forEach((n) => { n.visible = c.checked; });
     $('panel').append(el('label', {}, c, text));
   };
+  for (const [name, text] of [['rooms', 'Rooms and passages'], ['things', 'Objects'], ['gimmicks', 'Doors, boxes and gold']]) {
+    const o = model.getObjectByName(name);
+    if (o) toggle(text, [o]);
+  }
+  if (a.fog) {
+    const [r, g, b, near, far] = a.fog;
+    const fog = new THREE.Fog(new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace), near / 1000, far / 1000);
+    const c = el('input', { type: 'checkbox', checked: true });
+    const paint = () => {
+      scene.fog = c.checked ? fog : null;
+      scene.background.copy(c.checked ? fog.color : new THREE.Color('#74828f'));
+      model.traverse((o) => { if (o.isMesh) o.material.needsUpdate = true; });
+    };
+    c.onchange = paint;
+    paint();
+    $('panel').append(el('label', {}, c, 'Fog'));
+  }
+  if (a.enemies) $('panel').append(el('p', { textContent: `${a.enemies} enemies come in here. The file has their places, not their models.` }));
+  if (model.getObjectByName('rooms')) {
+    const box = new THREE.Box3().setFromObject(model), mid = box.getCenter(new THREE.Vector3()), wide = box.getSize(new THREE.Vector3()).length() / 2;
+    const whole = () => look([mid.x, mid.y + wide, mid.z + wide], mid.toArray());
+    const [x, y, z] = a.start ?? mid.toArray();
+    // towards the middle of the piece the player comes in to
+    let near = mid;
+    for (const o of model.getObjectByName('rooms').children) {
+      const b = new THREE.Box3().setFromObject(o);
+      if (b.containsPoint(new THREE.Vector3(x, y + 1, z))) near = b.getCenter(new THREE.Vector3());
+    }
+    const inside = () => { const d = new THREE.Vector3(near.x - x, 0, near.z - z).setLength(3); look([x, y + 1.7, z], [x + d.x, y + 1.5, z + d.z]); };
+    const button = (textContent, onclick) => el('button', { className: 'play', textContent, onclick });
+    $('panel').append(el('div', { className: 'bar' }, button('From the entrance', inside), button('From above', whole)));
+    inside();
+  }
   layers.filter((l) => names[l.name]).forEach((l) => toggle(names[l.name], [l]));
   const props = layers.filter((l) => l.name.startsWith('prop_'));
   if (props.length) toggle(`Props (${props.length})`, props);
@@ -340,9 +376,11 @@ async function parts(a) {
   clear();
   grid.visible = true;
   $('panel').replaceChildren(el('h2', { textContent: `${a.name}: loose parts` }), el('a', { href: a.parts, download: '', textContent: 'Download GLB' }));
-  const back = el('button', { className: 'play', textContent: 'Back to the arena' });
-  back.onclick = () => arena(a);
-  $('panel').append(el('p', {}, back));
+  if (a.file !== a.parts) {
+    const back = el('button', { className: 'play', textContent: 'Back to the arena' });
+    back.onclick = () => arena(a);
+    $('panel').append(el('p', {}, back));
+  }
   const g = await load(a.parts);
   if (!g) return;
   model = g.scene;
@@ -391,11 +429,13 @@ const textures = (t) => flat(`${t.name}: ${t.files.length} pictures`, el('div', 
   el('a', { href: f.file, target: '_blank' }, el('img', { src: f.file, loading: 'lazy', alt: '' }), `${f.width} × ${f.height}`))));
 
 // ---------------------------------------------------------------- lists
-const OPEN = { characters: fighter, arenas: arena, music, sounds, movies: movie, textures, arcade: (a) => (a.file.endsWith('.mp4') ? movie : music)(a) };
+const OPEN = { characters: fighter, arenas: arena, music, sounds, movies: movie, textures, arcade: (a) => (a.file.endsWith('.mp4') ? movie : music)(a),
+  devil: (r) => (r.clips ? fighter : r.parts ? parts : r.kind === 'Sounds' ? sounds : r.files ? textures : r.file.endsWith('.glb') ? arena : music)(r) };
 const SIDE = {
   music: (m) => [m.name.replaceAll('_', ' '), time(m.seconds)], movies: (m) => [m.name, time(m.seconds)],
   arcade: (a) => [a.name, a.seconds ? time(a.seconds) : 'movie'],
   sounds: (s) => [s.name, s.files.length], textures: (t) => [t.name, t.files.length], arenas: (a) => [a.name, ''], characters: (c) => [c.name, `${c.clips.length} motions`],
+  devil: (r) => [r.name.replaceAll('_', ' '), r.clips ? `${r.clips.length} motions` : r.seconds ? time(r.seconds) : r.files?.length ?? r.loose ?? ''],
 };
 let kind = null;
 
@@ -409,7 +449,7 @@ function open(k, i) {
   const b = $('list').querySelector(`[data-i="${i}"]`);
   b?.setAttribute('aria-current', 'true');
   b?.scrollIntoView({ block: 'nearest' });
-  const solid = k === 'characters' || k === 'arenas';
+  const solid = M[k][i].file?.endsWith('.glb');
   document.body.classList.toggle('wide', !solid);
   if (solid) $('flat').replaceChildren();
   OPEN[k](M[k][i]);

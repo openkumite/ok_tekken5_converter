@@ -45,7 +45,12 @@ pub fn ogg(out: &dyn Vfs, file: &str, c: &[Vec<f32>], rate: u32, tags: &[(&str, 
 }
 
 pub fn music(disc: &Disc, id: u32, out: &dyn Vfs) -> Result<Value> {
-    let Song { name, channels, rate, from } = song(disc, id)?;
+    save(song(disc, id)?, &format!("music/{id:02}_"), out)
+}
+
+/// Writes a song to OUT/<file><name>.ogg.
+pub fn save(song: Song, file: &str, out: &dyn Vfs) -> Result<Value> {
+    let Song { name, channels, rate, from } = song;
     let mut tags = vec![("TITLE", name.clone())];
     let mut info = json!({"name": name});
     if let Some(from) = from {
@@ -53,19 +58,25 @@ pub fn music(disc: &Disc, id: u32, out: &dyn Vfs) -> Result<Value> {
         tags.push(("LOOPLENGTH", (channels[0].len() as u32).saturating_sub(from).to_string()));
         info["loop"] = json!(from as f32 / rate as f32);
     }
-    let file = format!("music/{id:02}_{}.ogg", name.replace(' ', "_"));
+    let file = format!("{file}{}.ogg", name.replace(' ', "_"));
     info["seconds"] = json!(ogg(out, &file, &channels, rate, &tags)?);
     info["file"] = json!(file);
     Ok(info)
 }
 
 /// The files of a group of sounds, written side by side.
-fn group(out: &dyn Vfs, kind: &str, name: String, folder: &str, sounds: Vec<(Vec<Vec<f32>>, u32)>) -> Result<Value> {
+pub fn group(
+    out: &dyn Vfs,
+    kind: &str,
+    name: String,
+    folder: &str,
+    sounds: Vec<(Vec<Vec<f32>>, u32)>,
+) -> Result<Value> {
     let files = sounds
         .par_iter()
         .enumerate()
         .map(|(i, (c, rate))| {
-            let file = format!("sounds/{folder}/{i:02}.ogg");
+            let file = format!("{folder}/{i:02}.ogg");
             let seconds = ogg(out, &file, c, *rate, &[])?;
             Ok(json!({"file": file, "seconds": seconds}))
         })
@@ -83,26 +94,31 @@ pub fn bank(disc: &Disc, n: u32, out: &dyn Vfs) -> Result<Value> {
     let (file, kind, name, folder) = match n {
         0..33 => {
             let f = &FIGHTERS[n as usize];
-            (239 + 11 * f.1.start, "Battle voices", f.0.to_string(), format!("battle_{n:02}"))
+            (239 + 11 * f.1.start, "Battle voices", f.0.to_string(), format!("sounds/battle_{n:02}"))
         }
         36..53 => (
             1112 + 4 * (n - 36),
             "Arena effects",
             crate::arena::NAMES[n as usize - 36].into(),
-            format!("arena_{:02}", n - 36),
+            format!("sounds/arena_{:02}", n - 36),
         ),
         _ => (
             [8, 11, 10, 80, 9][if n < 36 { n - 33 } else { n - 50 } as usize],
             "Common effects",
             format!("Bank {n}"),
-            format!("common_{n}"),
+            format!("sounds/common_{n}"),
         ),
     };
     let d = disc.read(file)?.context("no such file")?;
     if u32_at(h, 12)? as usize != d.len() {
         bail!("file {file} is not the header's bank");
     }
-    let sounds = (0..u32_at(h, 8)? as usize & 0xffff)
+    group(out, kind, name, &folder, sounds(h, &d)?)
+}
+
+/// The sounds of a bank and their rates, from its header and its body.
+pub fn sounds(h: &[u8], d: &[u8]) -> Result<Vec<(Vec<Vec<f32>>, u32)>> {
+    (0..u32_at(h, 8)? as usize & 0xffff)
         .map(|i| {
             let r = 0x10 + 0x50 * i;
             let (pitch, size, at) =
@@ -110,8 +126,7 @@ pub fn bank(disc: &Disc, n: u32, out: &dyn Vfs) -> Result<Value> {
             let rate = if pitch == 0x759 { 22050 } else { pitch * 48000 / 4096 };
             Ok((mono(d.get(at..at + size).context("sound is outside its bank")?), rate))
         })
-        .collect::<Result<Vec<_>>>()?;
-    group(out, kind, name, &folder, sounds)
+        .collect()
 }
 
 fn speech(disc: &Disc, id: u32) -> Result<Vec<(Vec<Vec<f32>>, u32)>> {
@@ -125,14 +140,21 @@ pub fn lines(disc: &Disc, n: u32, out: &dyn Vfs) -> Result<Option<Value>> {
     if disc.asset(238 + 11 * f.1.start)?.is_none() {
         return Ok(None);
     }
-    group(out, "Fighter lines", f.0.into(), &format!("lines_{n:02}"), speech(disc, 238 + 11 * f.1.start)?).map(Some)
+    group(out, "Fighter lines", f.0.into(), &format!("sounds/lines_{n:02}"), speech(disc, 238 + 11 * f.1.start)?)
+        .map(Some)
 }
 pub fn prologue(disc: &Disc, n: u32, out: &dyn Vfs) -> Result<Value> {
-    group(out, "Prologues", FIGHTERS[n as usize].0.into(), &format!("prologue_{n:02}"), speech(disc, PROLOGUES + n)?)
+    group(
+        out,
+        "Prologues",
+        FIGHTERS[n as usize].0.into(),
+        &format!("sounds/prologue_{n:02}"),
+        speech(disc, PROLOGUES + n)?,
+    )
 }
 pub fn scene(disc: &Disc, id: u32, out: &dyn Vfs) -> Result<Value> {
     let n = id - SCENES.start;
-    group(out, "Story scenes", format!("Scene {n}"), &format!("scene_{n:03}"), speech(disc, id)?)
+    group(out, "Story scenes", format!("Scene {n}"), &format!("sounds/scene_{n:03}"), speech(disc, id)?)
 }
 
 /// A movie's video and sound streams.

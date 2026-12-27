@@ -45,11 +45,15 @@ pub struct Song {
 
 /// The song in file `id`.
 pub fn song(disc: &Disc, id: u32) -> Result<Song> {
-    let d = disc.raw(false, disc.asset(id)?.context("no such file")?)?;
+    stream(&disc.raw(false, disc.asset(id)?.context("no such file")?)?)
+}
+
+/// An NPSF stream.
+pub fn stream(d: &[u8]) -> Result<Song> {
     if !d.starts_with(b"NPSF") {
         bail!("not an NPSF stream");
     }
-    let at = |o| u32_at(&d, o);
+    let at = |o| u32_at(d, o);
     let (size, channels, interleave, loops, rate) =
         (at(8)? as usize, at(12)? as usize, at(16)? as usize, at(20)?, at(24)?);
     if !(1..=2).contains(&channels) || interleave == 0 {

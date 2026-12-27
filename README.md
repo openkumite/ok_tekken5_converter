@@ -21,7 +21,7 @@ data, walls and the computer's play are still to be decoded.
 
 The disc may be an .iso, .bin/.cue or .chd, also inside a .zip or .7z. An archive is unpacked into a temporary file in
 `out` (4.3 GB), removed at the end.
-`--only characters,arenas,music,sounds,textures,movies,arcade` converts some kinds again and keeps the rest.
+`--only characters,arenas,music,sounds,textures,movies,arcade,devil` converts some kinds again and keeps the rest.
 Movies need `ffmpeg`.
 
 | Folder | What |
@@ -33,6 +33,7 @@ Movies need `ffmpeg`.
 | `movies/` | H.264 MP4 with sound |
 | `textures/` | menu and effect pictures as PNG |
 | `arcade/` | movies and music of the bundled Tekken 1-3 and StarBlade |
+| `devil/` | Devil Within: 37 rooms with their doors, boxes and objects, 18 characters with their motions, 12 songs, sounds and pictures |
 | `manifest.json` | the list the viewer reads |
 
 ## OpenKumite's pack
@@ -57,7 +58,10 @@ as `src/pack.rs` describes. The library writes the same (`pack::convert`) withou
   (`aim`). A film (flames, drips) is a node for each frame, shown in turn by its size.
 - Sparks and petals follow the game's rules but not its dice, and repeat after 17 and 34 seconds. Petals grow and shrink
   instead of fading. "Empty" has nothing that moves.
-- The 3D models inside the arcade games' ROMs and the Devil Within mode are not converted.
+- The 3D models inside the arcade games' ROMs are not converted.
+- Devil Within: a room is as it starts, with its doors shut; the scripts of enemies, doors and events are not decoded. The file has
+  the enemies' places as empty nodes. Its lamps light characters only and are left out. Hands do not reach for the places that
+  some motions give them (up to 3 cm). The pack does not have this mode yet.
 
 ## Development
 

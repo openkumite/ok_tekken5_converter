@@ -216,7 +216,7 @@ fn motions(d: &[u8]) -> Result<HashMap<usize, Motion>> {
     Ok(out)
 }
 
-fn write(mut g: Glb, top: Vec<usize>, out: &dyn Vfs, file: &str) -> Result<()> {
+pub fn write(mut g: Glb, top: Vec<usize>, out: &dyn Vfs, file: &str) -> Result<()> {
     let root = g.node(json!({"name": "arena", "scale": [SCALE, SCALE, SCALE], "children": top}));
     g.roots.push(root);
     out.write(file, &g.finish()?)

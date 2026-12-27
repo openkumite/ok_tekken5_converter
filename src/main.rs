@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use ok_converter_common::io::{Ctx, StdFs, Vfs, print_line};
-use ok_tekken5_converter::{arcade, archive, arena, character, media, pack, server, tim2};
+use ok_tekken5_converter::{arcade, archive, arena, character, devil, media, pack, server, tim2};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ enum Cmd {
     Convert {
         disc: PathBuf,
         out: PathBuf,
-        /// Only these: characters, arenas, music, sounds, textures, movies, arcade (comma-separated)
+        /// Only these: characters, arenas, music, sounds, textures, movies, arcade, devil (comma-separated)
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
     },
@@ -43,7 +43,7 @@ enum Cmd {
     },
 }
 
-const KINDS: [&str; 7] = ["characters", "arenas", "music", "sounds", "textures", "movies", "arcade"];
+const KINDS: [&str; 8] = ["characters", "arenas", "music", "sounds", "textures", "movies", "arcade", "devil"];
 
 const VIEWER: [(&str, &str); 9] = [
     ("index.html", include_str!("../viewer/index.html")),
@@ -161,6 +161,9 @@ fn convert(disc: &Path, out: &Path, only: &[String]) -> Result<()> {
         let items = arcade::items(disc)?;
         m["arcade"] =
             json!(each("arcade games", 0..items.len() as u32, |n| arcade::export(&items[n as usize], n as usize, out)));
+    }
+    if want("devil") {
+        m["devil"] = json!(devil::export(disc, out)?);
     }
     out.write(list, &serde_json::to_vec(&m)?)?;
     for (name, text) in VIEWER {

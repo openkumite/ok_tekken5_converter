@@ -44,6 +44,14 @@ pub fn inv_rigid(m: &M4) -> M4 {
     trs(rt.map(|r| -(r[0] * m[12] + r[1] * m[13] + r[2] * m[14])), rt)
 }
 
+/// Inverse of any placement, sizes included.
+pub fn inv(m: &M4) -> M4 {
+    let c = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
+    let k = 1.0 / dot(c[0], cross(c[1], c[2]));
+    let r = [cross(c[1], c[2]), cross(c[2], c[0]), cross(c[0], c[1])].map(|v| v.map(|x| x * k));
+    trs(r.map(|v| -dot(v, [m[12], m[13], m[14]])), r)
+}
+
 pub fn mul3(a: M3, b: M3) -> M3 {
     std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
 }

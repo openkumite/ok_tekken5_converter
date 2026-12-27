@@ -2,7 +2,7 @@
 //! main program (`archive`, `lz`), fighters (`character`: `nud` meshes, `mif` objects, `skeleton`, `motion`, `helpers`
 //! joints, `cloth` physics), arenas (`arena`, `crowd`, `flakes`, `sway`), pictures (`tim2`), music (`sound`), written as glb (`glb`) and,
 //! for OpenKumite, as a pack (`pack`);
-//! with the feature `cli`, Ogg Vorbis and movies (`media`), the arcade games' films and music (`arcade`) and the viewer's
+//! with the feature `cli`, Ogg Vorbis and movies (`media`), the arcade games' films and music (`arcade`), Devil Within (`devil`) and the viewer's
 //! server (`server`). Files go through `ok_converter_common::io::Vfs`; `main` is the command line.
 //! The formats are described at the top of each module.
 
@@ -13,6 +13,8 @@ pub mod arena;
 pub mod character;
 pub mod cloth;
 pub mod crowd;
+#[cfg(feature = "cli")]
+pub mod devil;
 pub mod flakes;
 pub mod glb;
 pub mod helpers;

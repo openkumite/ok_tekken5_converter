@@ -26,6 +26,7 @@ pub struct Disc {
     /// The archives' first sectors and sizes.
     data0: (u32, u32),
     data1: (u32, u32),
+    data2: (u32, u32),
     data3: (u32, u32),
     pub program: Vec<u8>,
 }
@@ -62,14 +63,14 @@ impl Disc {
         if !String::from_utf8_lossy(&boot).contains("SLUS_210.59") {
             bail!(wrong());
         }
-        let [data0, data1, data3] =
-            ["TK5DATA0.BIN", "TK5DATA1.BIN", "TK5DATA3.BIN"].map(|n| iso.find(n).with_context(wrong));
-        let (data0, data1, data3) = (data0?, data1?, data3?);
+        let [data0, data1, data2, data3] =
+            [0, 1, 2, 3].map(|n| iso.find(&format!("TK5DATA{n}.BIN")).with_context(wrong));
+        let (data0, data1, data2, data3) = (data0?, data1?, data2?, data3?);
         // TK5DATA3: u32 count, then (offset, size) pairs; the sixth is the main program
         let head = bytes(&mut iso, data3.0, 4 + 5 * 8, 8)?;
         let packed = bytes(&mut iso, data3.0, u32_at(&head, 0)? as u64, u32_at(&head, 4)? as usize)?;
         let program = lz::unpack(&packed).context("unpacking the main program")?;
-        Ok(Disc { iso: Mutex::new(iso), data0, data1, data3, program })
+        Ok(Disc { iso: Mutex::new(iso), data0, data1, data2, data3, program })
     }
 
     /// Bytes of the main program at a RAM address.
@@ -103,6 +104,12 @@ impl Disc {
         let mut iso = self.iso.lock().map_err(|_| anyhow::anyhow!("disc reader lost"))?;
         let r = bytes(&mut iso, self.data3.0, 4 + 8 * n as u64, 8)?;
         bytes(&mut iso, self.data3.0, u32_at(&r, 0)? as u64, u32_at(&r, 4)? as usize)
+    }
+
+    /// TK5DATA2, Devil Within's archive.
+    pub fn devil(&self) -> Result<Vec<u8>> {
+        let mut iso = self.iso.lock().map_err(|_| anyhow::anyhow!("disc reader lost"))?;
+        bytes(&mut iso, self.data2.0, 0, self.data2.1 as usize)
     }
 
     /// Bytes as stored: the music (NPSF) is not encrypted.

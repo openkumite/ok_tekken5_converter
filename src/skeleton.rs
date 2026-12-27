@@ -9,6 +9,7 @@ pub struct Bone {
     pub parent: Option<usize>,
     pub t: [f32; 3],
     pub r: [f32; 3],
+    pub size: [f32; 3],
     /// The turn as a matrix, where it is not `r`'s.
     pub turn: Option<M3>,
 }
@@ -34,7 +35,13 @@ pub fn parse(d: &[u8]) -> Result<Vec<Bone>> {
             if p >= i as i32 {
                 bail!("bone {i} comes before its parent {p}");
             }
-            Ok(Bone { parent: usize::try_from(p).ok(), t: v3(pos + 12 * i)?, r: v3(rot + 12 * i)?, turn: None })
+            Ok(Bone {
+                parent: usize::try_from(p).ok(),
+                t: v3(pos + 12 * i)?,
+                r: v3(rot + 12 * i)?,
+                size: [1.0; 3],
+                turn: None,
+            })
         })
         .collect()
 }
@@ -48,7 +55,8 @@ pub fn scale(d: &[u8]) -> Result<f32> {
 pub fn world(bones: &[Bone]) -> Vec<M4> {
     let mut w: Vec<M4> = Vec::with_capacity(bones.len());
     for b in bones {
-        let l = trs(b.t, b.matrix());
+        let m = b.matrix();
+        let l = trs(b.t, m.map(|r| [r[0] * b.size[0], r[1] * b.size[1], r[2] * b.size[2]]));
         w.push(b.parent.map_or(l, |p| mul(&w[p], &l)));
     }
     w

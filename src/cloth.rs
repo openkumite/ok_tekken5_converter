@@ -323,6 +323,7 @@ mod tests {
                 parent,
                 t: [0.0, 2000.0, 0.0].map(|x| if parent.is_none() { x } else { 0.0 }),
                 r: [0.0; 3],
+                size: [1.0; 3],
                 turn: None,
             })
             .to_vec()

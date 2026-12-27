@@ -1,5 +1,5 @@
 //! Writes glTF 2.0 binary files.
-use crate::math::{add, cross, dot, inv_rigid, quat, sub};
+use crate::math::{add, cross, dot, inv, quat, sub};
 use crate::nud::{Polygon, Vertex};
 use crate::skeleton::{self, Bone};
 use crate::tim2::{self, Picture};
@@ -538,12 +538,15 @@ impl Glb {
         }
         for (i, b) in bones.iter().enumerate() {
             let mut n = json!({"name": format!("bone_{i:03}"), "translation": b.t, "rotation": quat(b.matrix())});
+            if b.size != [1.0; 3] {
+                n["scale"] = json!(b.size);
+            }
             if !kids[i].is_empty() {
                 n["children"] = json!(kids[i]);
             }
             self.nodes.push(n);
         }
-        let ibm: Vec<[f32; 16]> = skeleton::world(bones).iter().map(inv_rigid).collect();
+        let ibm: Vec<[f32; 16]> = skeleton::world(bones).iter().map(inv).collect();
         let ibm = self.floats(&ibm);
         self.skins
             .push(json!({"joints": (first..first + bones.len()).collect::<Vec<_>>(), "inverseBindMatrices": ibm}));

@@ -187,7 +187,8 @@ pub fn rehang(bones: &[Bone]) -> Vec<Bone> {
         for (h, limb) in FOLLOW.into_iter().chain(TWINS) {
             let l = crate::math::mul(&crate::math::inv_rigid(&w[limb]), &w[h]);
             let turn = std::array::from_fn(|i| std::array::from_fn(|j| l[4 * j + i]));
-            out[h] = Bone { parent: Some(limb), t: [l[12], l[13], l[14]], r: bones[h].r, turn: Some(turn) };
+            out[h] =
+                Bone { parent: Some(limb), t: [l[12], l[13], l[14]], r: bones[h].r, size: [1.0; 3], turn: Some(turn) };
         }
     }
     out
@@ -221,7 +222,13 @@ mod tests {
     #[test]
     fn twins_follow() {
         let mut bones: Vec<Bone> = (0..END)
-            .map(|i| Bone { parent: i.min(20).checked_sub(1), t: [10.0, 0.0, 0.0], r: [0.1, 0.2, 0.3], turn: None })
+            .map(|i| Bone {
+                parent: i.min(20).checked_sub(1),
+                t: [10.0, 0.0, 0.0],
+                r: [0.1, 0.2, 0.3],
+                size: [1.0; 3],
+                turn: None,
+            })
             .collect();
         for (h, limb) in TWINS {
             bones[h].parent = bones[limb].parent; // a twin is its limb's brother
