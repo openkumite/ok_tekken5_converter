@@ -1,8 +1,5 @@
 //! Music, sounds and movies.
 //!
-//! Music: DATA1 files 30.., Namco's "NPSF": +4 version, +8 bytes a channel, +0xc channels, +0x10 interleave, +0x14 the
-//! sample it loops to (u32::MAX: does not), +0x18 rate, +0x34 name; PS-ADPCM from 0x800. Not encrypted.
-//!
 //! Sounds: file 6 holds a "PHDp" header for each bank of PS-ADPCM sounds: +8 u16 count, +0xc bank size, then 0x50-byte
 //! records from +0x10: +0x18 pitch (0x1000 is 48000 Hz), +0x38 size, +0x3c offset.
 //! Spoken lines: section files whose sections are bare PS-ADPCM, one voice, 22050 Hz (the stream player's flags allow only
@@ -12,6 +9,7 @@
 //! value, the data from +0x40. MPEG-2 video, 29.97 a second, and stereo PS-ADPCM, 0x2200 bytes a side, 44100 Hz.
 use crate::archive::{Disc, sections, u32_at};
 use crate::character::FIGHTERS;
+use crate::sound::{Song, mono, song, split};
 use anyhow::{Context, Result, bail};
 use ok_converter_common::io::Vfs;
 use rayon::prelude::*;
@@ -26,36 +24,6 @@ pub const BANKS: u32 = 55;
 const PROLOGUES: u32 = 115;
 pub const SCENES: std::ops::Range<u32> = 1243..1374;
 const SPEECH_RATE: u32 = 22050;
-
-/// PS-ADPCM: 16-byte frames of (shift and filter, flags, 28 four-bit samples).
-fn decode(d: &[u8], out: &mut Vec<f32>, last: &mut [i32; 2]) {
-    const F: [[i32; 2]; 5] = [[0, 0], [60, 0], [115, -52], [98, -55], [122, -60]];
-    for f in d.as_chunks::<16>().0 {
-        let (shift, k) = ((f[0] & 15).min(12), F[(f[0] >> 4).min(4) as usize]);
-        for n in f[2..].iter().flat_map(|b| [b & 15, b >> 4]) {
-            let s = ((n as i16) << 12) as i32 >> shift;
-            let v = (s + ((last[0] * k[0] + last[1] * k[1]) >> 6)).clamp(-32768, 32767);
-            *last = [v, last[0]];
-            out.push(v as f32 / 32768.0);
-        }
-    }
-}
-
-/// Channels that take turns every `interleave` bytes.
-fn split(d: &[u8], channels: usize, interleave: usize) -> Vec<Vec<f32>> {
-    let mut out = vec![Vec::new(); channels];
-    let mut last = vec![[0; 2]; channels];
-    for (i, b) in d.chunks(interleave).enumerate() {
-        decode(b, &mut out[i % channels], &mut last[i % channels]);
-    }
-    let n = out.iter().map(Vec::len).min().unwrap_or(0);
-    out.iter_mut().for_each(|c| c.truncate(n));
-    out
-}
-
-pub fn mono(d: &[u8]) -> Vec<Vec<f32>> {
-    split(d, 1, d.len().max(1))
-}
 
 /// Writes Ogg Vorbis. Returns the length in seconds.
 pub fn ogg(out: &dyn Vfs, file: &str, c: &[Vec<f32>], rate: u32, tags: &[(&str, String)]) -> Result<f32> {
@@ -77,36 +45,16 @@ pub fn ogg(out: &dyn Vfs, file: &str, c: &[Vec<f32>], rate: u32, tags: &[(&str, 
 }
 
 pub fn music(disc: &Disc, id: u32, out: &dyn Vfs) -> Result<Value> {
-    let d = disc.raw(false, disc.asset(id)?.context("no such file")?)?;
-    if !d.starts_with(b"NPSF") {
-        bail!("not an NPSF stream");
-    }
-    let at = |o| u32_at(&d, o);
-    let (size, channels, interleave, loops, rate) =
-        (at(8)? as usize, at(12)? as usize, at(16)? as usize, at(20)?, at(24)?);
-    if !(1..=2).contains(&channels) || interleave == 0 {
-        bail!("{channels} channels, interleave {interleave}");
-    }
-    let raw = &d[0x34..0x44];
-    let name = String::from_utf8_lossy(&raw[..raw.iter().position(|&b| b == 0).unwrap_or(16)]).into_owned();
-    // the names are cut at 16 letters, sometimes inside ".wav"
-    let name = name
-        .trim_end_matches(".wav")
-        .trim_end_matches(".wa")
-        .trim_end_matches(".w")
-        .trim_end_matches(['.', '_', ' '])
-        .to_string();
-    let mut c = split(d.get(0x800..).context("no sound")?, channels, interleave);
-    c.iter_mut().for_each(|c| c.truncate(size / 16 * 28));
+    let Song { name, channels, rate, from } = song(disc, id)?;
     let mut tags = vec![("TITLE", name.clone())];
     let mut info = json!({"name": name});
-    if loops != u32::MAX {
-        tags.push(("LOOPSTART", loops.to_string()));
-        tags.push(("LOOPLENGTH", (c[0].len() as u32).saturating_sub(loops).to_string()));
-        info["loop"] = json!(loops as f32 / rate as f32);
+    if let Some(from) = from {
+        tags.push(("LOOPSTART", from.to_string()));
+        tags.push(("LOOPLENGTH", (channels[0].len() as u32).saturating_sub(from).to_string()));
+        info["loop"] = json!(from as f32 / rate as f32);
     }
     let file = format!("music/{id:02}_{}.ogg", name.replace(' ', "_"));
-    info["seconds"] = json!(ogg(out, &file, &c, rate, &tags)?);
+    info["seconds"] = json!(ogg(out, &file, &channels, rate, &tags)?);
     info["file"] = json!(file);
     Ok(info)
 }
@@ -291,18 +239,6 @@ mod tests {
         e.push(9); // Eddy shares Christie's
         e.sort();
         assert_eq!(e, (0..33).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn adpcm_frames() {
-        // filter 0, shift 12 - 4: the samples 1, -1, 1, -1.. times 16; then filter 1 with zero input decays by 60 / 64
-        let mut d = vec![8u8, 0];
-        d.extend([0xf1; 14]);
-        d.extend([0x1c, 0]);
-        d.extend([0; 14]);
-        let c = mono(&d);
-        assert_eq!(c[0].len(), 56);
-        assert_eq!([c[0][0], c[0][1], c[0][28], c[0][29]].map(|x| (x * 32768.0) as i32), [16, -16, -15, -15]);
     }
 
     #[test]

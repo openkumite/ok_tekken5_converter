@@ -10,8 +10,8 @@ arenas, music, voices, pictures and movies, with an HTML5 viewer to look through
 > you need your own legally obtained disc, which the converter reads on your computer. Do not ask for, or share,
 > disc images or converted files.
 
-**OpenKumite cannot play Tekken 5 yet.** The pack it needs (`t5_convert pack`) is not written: the move lists, hit data,
-walls and the computer's play are still to be decoded.
+**OpenKumite cannot play Tekken 5 yet.** The pack (below) has its fighters, arenas, pictures and music. The move lists, hit
+data, walls and the computer's play are still to be decoded.
 
 ## Usage
 
@@ -34,6 +34,13 @@ Movies need `ffmpeg`.
 | `textures/` | menu and effect pictures as PNG |
 | `arcade/` | movies and music of the bundled Tekken 1-3 and StarBlade |
 | `manifest.json` | the list the viewer reads |
+
+## OpenKumite's pack
+
+    target/release/t5_convert pack "Tekken 5 (USA).iso" pack [--skip music]
+
+`manifest.json` and `assets/t5/`: the fighters with their motions, items, arenas, pictures, and the music as FLAC, laid out
+as `src/pack.rs` describes. The library writes the same (`pack::convert`) without the C encoders or `ffmpeg`.
 
 ## Limits
 

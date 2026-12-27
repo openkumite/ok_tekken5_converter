@@ -7,6 +7,7 @@
 //! 48000 Hz, the channels taking turns every 0x200 bytes.
 use crate::archive::{Disc, sections, u32_at};
 use crate::media;
+use crate::sound::mono;
 use anyhow::{Context, Result, bail};
 use ok_converter_common::io::Vfs;
 use serde_json::{Value, json};
@@ -114,7 +115,7 @@ pub fn export(item: &Item, n: usize, out: &dyn Vfs) -> Result<Value> {
             if 16 + 2 * size > d.len() {
                 bail!("channels of {size} bytes in a file of {}", d.len());
             }
-            let c = [16, 16 + size].map(|o| media::mono(&d[o..o + size]).remove(0));
+            let c = [16, 16 + size].map(|o| mono(&d[o..o + size]).remove(0));
             // some do not loop: nothing comes after the loop point
             if rest > 0 {
                 info["loop"] = json!((start / 16 * 28) as f32 / RATE as f32);

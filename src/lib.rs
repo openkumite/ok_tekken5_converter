@@ -1,7 +1,8 @@
 //! Tekken 5 (PlayStation 2, USA, SLUS-21059), converted: the disc's archives read through their index in the packed
 //! main program (`archive`, `lz`), fighters (`character`: `nud` meshes, `mif` objects, `skeleton`, `motion`, `helpers`
-//! joints, `cloth` physics), arenas (`arena`, `crowd`, `flakes`, `sway`), pictures (`tim2`), written as glb (`glb`);
-//! with the feature `cli`, sound and movies (`media`), the arcade games' films and music (`arcade`) and the viewer's
+//! joints, `cloth` physics), arenas (`arena`, `crowd`, `flakes`, `sway`), pictures (`tim2`), music (`sound`), written as glb (`glb`) and,
+//! for OpenKumite, as a pack (`pack`);
+//! with the feature `cli`, Ogg Vorbis and movies (`media`), the arcade games' films and music (`arcade`) and the viewer's
 //! server (`server`). Files go through `ok_converter_common::io::Vfs`; `main` is the command line.
 //! The formats are described at the top of each module.
 
@@ -22,8 +23,10 @@ pub mod media;
 pub mod mif;
 pub mod motion;
 pub mod nud;
+pub mod pack;
 #[cfg(feature = "cli")]
 pub mod server;
 pub mod skeleton;
+pub mod sound;
 pub mod sway;
 pub mod tim2;

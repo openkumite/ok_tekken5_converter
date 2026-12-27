@@ -1,9 +1,9 @@
-//! `t5_convert convert DISC OUT [--only KINDS]`, `t5_convert view OUT` and `t5_convert dump DISC OUT` (README.md).
+//! `t5_convert convert DISC OUT [--only KINDS]`, `t5_convert pack DISC PACK`, `t5_convert view OUT` and `t5_convert dump DISC OUT` (README.md).
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
-use ok_converter_common::io::{StdFs, Vfs, print_line};
-use ok_tekken5_converter::{arcade, archive, arena, character, media, server, tim2};
+use ok_converter_common::io::{Ctx, StdFs, Vfs, print_line};
+use ok_tekken5_converter::{arcade, archive, arena, character, media, pack, server, tim2};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,14 @@ enum Cmd {
         /// Only these: characters, arenas, music, sounds, textures, movies, arcade (comma-separated)
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
+    },
+    /// Write OpenKumite's pack to PACK: fighters, arenas, pictures and music (no move lists yet, so it cannot be played)
+    Pack {
+        disc: PathBuf,
+        pack: PathBuf,
+        /// Parts to leave out: music
+        #[arg(long, value_delimiter = ',')]
+        skip: Vec<String>,
     },
     /// Serve OUT to this computer's browser
     View {
@@ -166,6 +174,13 @@ fn main() -> Result<()> {
     match Cli::parse().cmd {
         Cmd::Dump { disc, out } => dump(&disc, &out),
         Cmd::Convert { disc, out, only } => convert(&disc, &out, &only),
+        Cmd::Pack { disc, pack: dir, skip } => {
+            std::fs::create_dir_all(&dir)?;
+            let image = ok_converter_common::disc::Disc::open_path_in(&disc, &dir, &print_line)?;
+            let jobs = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let ctx = Ctx { out: &StdFs(dir), log: &print_line, jobs };
+            pack::convert(&ctx, image.data()?, &skip.iter().map(String::as_str).collect::<Vec<_>>())
+        }
         Cmd::View { out, port } => server::run(&out, port),
     }
 }
