@@ -1,0 +1,48 @@
+[package]
+name = "ok_tekken5_converter"
+version = "0.1.0"
+edition = "2024"
+description = "Converts your own Tekken 5 disc image (PlayStation 2, USA, SLUS-21059) into glTF fighters and arenas, OGG, MP4 and PNG, with a browser viewer, for OpenKumite"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+# the converter's command line and its viewer (README.md)
+name = "t5_convert"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+# t5_convert: its command line, Ogg Vorbis sound (C), movies through ffmpeg, and its threads
+cli = ["dep:clap", "dep:rayon", "dep:vorbis_rs"]
+
+[dependencies]
+ok_converter_common = { git = "https://github.com/openkumite/ok_converter_common", branch = "main", default-features = false, features = ["disc"] }
+anyhow = "1"
+png = "0.18"
+serde_json = "1"
+clap = { version = "4.6", features = ["derive"], optional = true }
+rayon = { version = "1.12", optional = true }
+vorbis_rs = { version = "0.5.6", optional = true }
+
+[dev-dependencies]
+cargo-husky = { version = "1.5.0", default-features = false, features = ["user-hooks"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+# shortcut: the readers index the disc's data directly, so a damaged disc stops the program with a panic; read it checked
+# (indexing_slicing = "deny", as the sibling converters) before OpenKumite embeds this crate
+
+[profile.release]
+debug = 1
+
+[profile.dev]
+opt-level = 2

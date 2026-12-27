@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tekken 5 resources</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="viewer/style.css">
+<script type="importmap">{"imports": {"three": "./viewer/vendor/three.module.js", "three/addons/": "./viewer/vendor/addons/"}}</script>
+</head>
+<body>
+<header>
+  <h1>Tekken 5</h1>
+  <nav id="kinds" aria-label="Kinds of resource"></nav>
+</header>
+<aside id="side">
+  <input id="find" type="search" placeholder="Find" aria-label="Find in this list">
+  <div id="list"></div>
+</aside>
+<main id="main">
+  <canvas id="stage" aria-label="3D view: drag to turn, scroll to zoom, right-drag to move"></canvas>
+  <div id="flat"></div>
+  <p id="note" role="status"></p>
+</main>
+<section id="panel" aria-label="Details"></section>
+<script type="module" src="viewer/app.js"></script>
+</body>
+</html>
