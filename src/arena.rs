@@ -200,7 +200,8 @@ fn motions(d: &[u8]) -> Result<HashMap<usize, Motion>> {
             if u32_at(c, 0x10).is_ok_and(|k| k & 0xff == 2) { (last[i] - first[i]) as i32 as i16 as f32 } else { 0.0 }
         });
         let most = on.iter().fold(0.0f32, |a, x| a.max(x.abs()));
-        let rounds = if most > 0.0 { (65536.0 / most).round() as usize } else { 1 };
+        // (0.1 degree off is a whole turn: a wheel of Dragon's Nest ends one 65536th off, which would take 65536 rounds)
+        let rounds = if most > 18.0 { (65536.0 / most).round() as usize } else { 1 };
         let mut m =
             Motion { places: Vec::new(), turns: Vec::new(), fade: keys.iter().map(|k| k[6] / 1000.0).collect() };
         for f in 0..rounds * (count - 1).max(1) + 1 {
@@ -270,5 +271,8 @@ mod tests {
         let m = &motions(&d).unwrap()[&7];
         assert_eq!((m.places.len(), m.places[4], &m.fade[..]), (5, [5.0, 0.0, 0.0], &[1.0, 1.0][..]));
         assert!((m.turns[2][0].abs() - 1.0).abs() < 1e-3); // half a turn in the middle
+        // a round that is as good as whole is one
+        d[16 + 0x184 + 36 + 12..][..4].copy_from_slice(&65535.0f32.to_bits().to_le_bytes());
+        assert_eq!(motions(&d).unwrap()[&7].places.len(), 2);
     }
 }
